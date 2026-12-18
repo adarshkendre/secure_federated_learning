@@ -1,0 +1,17 @@
+seed: 42
+dataset: synthetic
+partition: iid
+model: linear
+clients: 6
+cohort_size: 3
+rounds: 3
+train_size: 601
+public_size: 200
+features: 12
+classes: 3
+local_epochs: 2
+batch_size: 16
+learning_rate: 0.1
+aggregation: plain
+weighting: sample_weighted_fedavg
+privacy: none

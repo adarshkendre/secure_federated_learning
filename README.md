@@ -4,13 +4,13 @@
 
 A BE Computer Engineering research project exploring federated learning on heterogeneous edge devices with resource-aware client admission, shared sparse updates, bounded error feedback, client-level differential privacy and secure aggregation.
 
-> **Status:** Development planned. This starter README describes the intended system and command interface. The repository has not yet been built or benchmarked. Privacy, security and performance claims require implementation and validation.
+> **Phases 1 and 2** run synchronous PyTorch training with optional heterogeneous devices, admission policies and dropouts. The trusted local runner sees plain individual updates. No privacy or encryption is provided. See [implementation status](docs/implementation_status.md) for verification and limitations.
 
 ## Problem statement
 
 Federated learning avoids pooling raw client data but does not automatically protect model updates. Limited bandwidth, memory, battery and processing power can also make edge devices slow or unreliable. This project studies how scheduling, compression, privacy noise and aggregation thresholds interact to improve the practicality of FL without overlooking utility or participation fairness.
 
-## Planned features
+## Research scope
 
 - Synchronous federated learning and dense FedAvg baseline.
 - IID/non-IID data partitions and heterogeneous device simulation.
@@ -21,7 +21,7 @@ Federated learning avoids pooling raw client data but does not automatically pro
 - Experiment tracking and dashboard for accuracy, time, bytes, energy and participation.
 - Reproducible comparisons and ablation studies.
 
-## System architecture
+## Target system architecture
 
 ```mermaid
 flowchart LR
@@ -39,7 +39,7 @@ Raw training data remains in each client partition. The plain baseline and aggre
 
 ## Proposed stack
 
-Python 3.11, PyTorch, torchvision, NumPy, scikit-learn, Pydantic, PyYAML, pytest, Ruff, Streamlit and Plotly. CPU-first; optional containers and physical edge devices. Versions will be pinned after compatibility testing.
+Phase 1 uses Python 3.11, PyTorch, NumPy, Pydantic and PyYAML. Development extras include pytest and Ruff. See [pyproject.toml](pyproject.toml) for pins. Benchmark and dashboard dependencies are deferred.
 
 ## Documentation
 
@@ -49,11 +49,11 @@ Python 3.11, PyTorch, torchvision, NumPy, scikit-learn, Pydantic, PyYAML, pytest
 | [AGENTS.md](AGENTS.md) | Repository-wide coding instructions and safety/correctness rules |
 | [CODEX_PROMPT.md](CODEX_PROMPT.md) | Initial build task for Codex |
 
-## Repository layout (planned)
+## Repository layout
 
 ```text
 configs/             Experiment YAML configurations
-src/fededge/         FL runtime, scheduler, privacy and aggregation
+src/fededge/         CLI, configuration, data, model, clients, coordinator, aggregation and artifacts
 tests/               Unit and integration tests
 docs/                Decisions, threat model and evaluation notes
 data/                Local datasets (gitignored)
@@ -62,7 +62,7 @@ runs/                Generated experiment artifacts (gitignored)
 
 ## Getting started
 
-Place the four Markdown files in the repository root and start Codex using `CODEX_PROMPT.md`. The commands below are the intended interface **after Phase 1 has been implemented**; they are not yet verified.
+Start in the project root with Python 3.11. Installation needs access to packages or a populated cache. With uv, run `uv venv --python 3.11 .venv` and `uv pip install -e ".[dev]"`. Alternatively, use standard Python and pip.
 
 ```bash
 python -m venv .venv
@@ -71,26 +71,44 @@ source .venv/bin/activate
 # Windows PowerShell alternative: .venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
-python -m fededge.cli run --config configs/smoke.yaml --output runs/smoke
-python -m pytest -q
 ```
 
-Offline smoke mode will use synthetic data and require no dataset download or GPU. Later benchmark configurations will support Fashion-MNIST, FEMNIST and CIFAR-10. Dataset downloads must be explicit and documented. Dashboard launch, after implementation:
+For the tested Windows Python 3.11 dependency set, append `-c constraints-windows-py311.txt` to the editable install command. Activate the installed environment. In PowerShell you can also invoke `.\.venv\Scripts\python.exe` directly in place of `python`. Training and tests run offline on CPU. Choose a fresh output path each time. Existing directories are refused, even when empty.
 
 ```bash
-streamlit run src/fededge/dashboard.py
+python -m fededge.cli --help
+python -m fededge.cli run --config configs/smoke.yaml --output runs/smoke
+python -m fededge.cli run --config configs/fedavg.yaml --output runs/fedavg
+python -m pytest -q
+ruff check .
+ruff format --check .
 ```
+
+Each run selects three of six clients per round for three rounds. The smoke run divides the sum of deltas by three. The FedAvg run weights each delta by its client's share of selected training examples. Read [evaluation](docs/evaluation.md) for artifact fields and [decisions](docs/decisions.md) for reproducibility assumptions.
+
+## Phase 2 device simulation
+
+Run the paired configurations from an activated environment. Use new output names for repeated runs.
+
+```bash
+python -m fededge.cli run --config configs/resource_aware.yaml --output runs/demo-fair
+python -m fededge.cli run --config configs/uniform_eligible.yaml --output runs/demo-uniform
+```
+
+Both simulate 12 clients over 10 attempts. They filter by availability, memory, battery and deadline before inviting six clients. The `fair` policy favors fewer previous invitations, then faster devices. The `uniform` policy samples feasible devices uniformly. Set `resources.policy` to `cost` in a copy for fastest-first admission.
+
+An attempt needs six feasible devices, five accepted uploads and four recovery responses. Check `failure_phase` in aborted rows and `by_class` in the summary. Modeled resource totals include aborted work. Host runtime appears separately as `elapsed_s`. See [evaluation](docs/evaluation.md) for formulas and [decisions](docs/decisions.md) for assumptions.
 
 ## Experiments
 
 The research plan starts with 100 logical clients and 10 invitations per round; the smoke test is smaller. Compare dense FedAvg, dense aggregation/privacy variants and sparse variants with uniform versus resource-aware scheduling. Record accuracy/loss, latency, uplink/downlink/control bytes, round failures, resource consumption, participation coverage and privacy assumptions. Separate simulated and measured hardware costs. Compare at matched conditions and report uncertainty across seeds.
 
-Planned run artifacts: `manifest.json`, `rounds.jsonl`, `summary.json`, optional CSVs/plots/checkpoints. Results will be added only after genuine runs. No baseline scores or claimed improvements are available yet.
+Each output directory contains `manifest.json`, `rounds.jsonl` and `summary.json`. Keep run directories under the ignored `runs/` path. Smoke metrics only check the training pipeline. See the [threat model](docs/threat_model.md) before extending the baseline.
 
 ## Roadmap
 
-- [ ] Phase 1: CPU-first dense FL simulator and offline smoke test
-- [ ] Phase 2: Resource-aware scheduling and failure handling
+- [x] Phase 1: CPU-first dense FL simulator and offline smoke test
+- [x] Phase 2: Resource-aware scheduling and failure handling
 - [ ] Phase 3: Compression, residuals, clipping and illustrative noise/accounting
 - [ ] Phase 4: Threshold aggregation simulation and vetted secure backend investigation
 - [ ] Phase 5: Real benchmark experiments and monitoring dashboard
