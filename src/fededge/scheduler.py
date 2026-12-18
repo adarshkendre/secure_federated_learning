@@ -27,14 +27,18 @@ class Scheduler:
         cohort: int,
         payload: int,
         epochs: int,
+        uplink: int | None = None,
     ):
         self.r = r
         self.seed = seed
         self.cohort = cohort
         self.payload = payload
+        self.uplink = payload if uplink is None else uplink
         self.labels = [CLASSES[i % len(CLASSES)] for i in range(clients)]
         self.devices = [getattr(r, label) for label in self.labels]
-        self.costs = [estimate(d, r, payload, epochs) for d in self.devices]
+        self.costs = [
+            estimate(d, r, payload, epochs, self.uplink) for d in self.devices
+        ]
         self.remaining = [d.energy_j for d in self.devices]
         self.invitations = [0] * clients
         self.included: set[int] = set()
@@ -115,7 +119,7 @@ class Scheduler:
                 latency_s=critical + recovery,
                 energy_j=energy,
                 downlink_bytes=len(invited) * self.payload,
-                uplink_bytes=len(trained) * self.payload,
+                uplink_bytes=len(trained) * self.uplink,
                 control_down_bytes=len(invited) * r.control_bytes,
                 control_up_bytes=len(responders) * r.control_bytes,
                 peak_client_memory_bytes=r.required_memory_bytes if trained else 0,

@@ -41,10 +41,12 @@ class Cost:
         return self.down_s + self.train_s + self.up_s + self.recovery_s
 
 
-def estimate(device: Device, r: Resources, payload: int, epochs: int) -> Cost:
+def estimate(
+    device: Device, r: Resources, payload: int, epochs: int, uplink: int | None = None
+) -> Cost:
     down = 8 * (payload + r.control_bytes) / device.down_bps
     train = epochs * device.train_s_per_epoch
-    up = 8 * payload / device.up_bps
+    up = 8 * (payload if uplink is None else uplink) / device.up_bps
     energy = (down + up + r.recovery_s) * device.radio_w + train * device.train_w
     return Cost(down, train, up, r.recovery_s, energy)
 

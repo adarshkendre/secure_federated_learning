@@ -1,5 +1,21 @@
 # Interpreting an offline run
 
+## Phase 3 sparse experiments and schema v3
+
+Use the Phase 3 commands in the README. The sparse configuration uses fixed clipping. The Gaussian simulation also enables adaptive clipping. To isolate noise, remove the optional adaptive block in a copy of the noisy YAML. For a no-feedback comparison set gamma to zero. For a dense equivalence check choose K equal to dimension, no noise and a nonbinding clipping radius. The automated check compares every global parameter across three rounds.
+
+The modeled download remains 4d bytes. Uplink payload is 4K bytes plus four for the optional noisy indicator. Both directions use separate control counts. Public support is regenerated from configuration and attempt, so no coordinate list is transmitted. Control cost is a fixed proxy. CPU compression overhead, actual serialization and residual memory are outside the resource model. Coordinate coverage counts the union of released supports divided by d. An abort leaves coverage unchanged.
+
+### Ideal aggregate calculation
+
+The simulation uses a replacement sensitivity of 2C for the clipped sum. Given a target sum standard deviation tau and minimum hidden count h, each client draws independent centered Gaussian entries with standard deviation tau/sqrt(h). With H hypothetical hidden contributors and denominator B, the ideal normalized variance is H tau²/(h B²). The upload, recovery and assumed hidden counts are checked separately. No sampling amplification applies.
+
+For each release, add (2C/tau)²/2 to the model coefficient. Adaptive clipping adds 1/(2 indicator_std²) to the indicator coefficient for an independently noised sensitivity-one sum. The recorded RDP per order fields are these cumulative coefficients. Multiply their sum by order alpha for the ideal RDP value. Add log(1/delta)/(alpha−1) and minimize over the fixed orders in `src/fededge/privacy.py`. The resulting `illustrative_epsilon` concerns only the hypothetical channel described in the [threat model](threat_model.md).
+
+The optional adaptive rule multiplies C by exp(rate × (target − fraction)) and clamps to the configured interval. Fraction is the noisy count divided by B and clamped to [0,1]. The ledger uses the radius before adaptation. Charges are keyed by release ID, including a release followed by application failure. Pre-release aborts add no ideal aggregate charge. No numerical epsilon appears without an accounted release.
+
+Budget preview occurs before admission. A refused preview ends the run with `illustrative_budget_stop` without starting an attempt or spending modeled resources. The limit is an experiment parameter. The stored value is a conditional diagnostic, with no transcript-level guarantee. Compare multiple seeds and repeated noise draws before interpreting changes in utility.
+
 Run the two README commands using separate output directories. Compare the same attempted rounds, seed, cohort size, initialization and optimizer settings. The sole configuration difference is weighting. Synthetic linear classification tests integration. It cannot establish utility on edge datasets or a benefit from resource scheduling.
 
 ## Phase 2 resource experiments and schema v2

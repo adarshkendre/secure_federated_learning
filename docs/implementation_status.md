@@ -1,5 +1,27 @@
 # FedEdge-PR implementation status
 
+## Phase 3 implemented and verified
+
+The dense path now has an optional shared projection, bounded client feedback, projected L2 clipping and sparse scatter. The Gaussian simulation adds independent client noise, optional noisy adaptive clipping, a hidden-count feasibility check and an illustrative ideal aggregate ledger. Aggregation remains plain. No new dependencies were required.
+
+- `python -m pytest -q tests/unit/test_compression.py tests/integration/test_sparse_runs.py` passed 26 cases in 2.46 seconds.
+- `python -m pytest -q` passed all 77 cases in 3.81 seconds. Tests cover full-support equivalence, bounds, shared coordinates, omitted entries, transaction rollback, variance, release idempotence, adaptive costs, budget stops and failure after release.
+- `ruff check .` passed, `ruff format --check .` confirmed 22 formatted files and `uv pip check` found 23 compatible packages.
+
+The final verification commands used seed 42 with the same device settings as Phase 2.
+
+```bash
+python -m fededge.cli run --config configs/sparse.yaml --output runs/phase3-sparse
+python -m fededge.cli run --config configs/noise_simulation.yaml --output runs/phase3-noise
+```
+
+| Run | Applied / attempted | Accuracy | Loss | Modeled upload payload total |
+|---|---:|---:|---:|---:|
+| Sparse, fixed clipping | 5 / 10 | 59% | 0.883653 | 2,280 bytes |
+| Sparse, simulated noise and adaptive clipping | 5 / 10 | 56% | 0.965195 | 2,508 bytes |
+
+Both covered 34 of 39 coordinates across releases. Each aborted four times at upload and once at recovery. Summary metrics, upload totals, unchanged aborted versions and cumulative model and auxiliary charges were checked against the round files. The noisy run used fresh random draws. These individual outputs do not isolate the effect of noise or establish real privacy. Earlier exploratory outputs under `runs/sparse` and `runs/noise-simulation` predate the float32 clipping boundary adjustment.
+
 ## Phase 2 implemented and verified
 
 The CPU simulator now supports synthetic device classes, battery depletion, feasibility filtering, uniform, cost and invitation-aware scheduling, phase dropouts and aggregate resource metrics. No new dependencies were needed.
@@ -48,6 +70,5 @@ Tests cover invalid settings and unsupported modes, disjoint IID coverage, seede
 
 ## Planned and blocked
 
-1. Phase 3 starts with shared projection and a full-support equivalence test against this dense path. Add bounded residual commit, clipping and illustrative noise and accounting.
-2. Phase 4 adds a threshold aggregation oracle and investigates reviewed secure backends. Real confidentiality and formal DP remain blocked on protocol, transcript and finite-precision validation.
-3. Phases 5 and 6 cover benchmark data, non-IID partitions, multi-seed comparisons, a read-only dashboard, optional hardware trials and reporting.
+1. Phase 4 adds a threshold aggregation oracle and investigates reviewed secure backends. Real confidentiality and formal DP remain blocked on protocol, transcript and finite-precision validation.
+2. Phases 5 and 6 cover benchmark data, non-IID partitions, multi-seed comparisons, a read-only dashboard, optional hardware trials and reporting.

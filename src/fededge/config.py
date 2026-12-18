@@ -53,6 +53,30 @@ class Resources(Settings):
     high: Device
 
 
+class Compression(Settings):
+    k: PositiveInt
+    gamma: Probability
+    residual_bound: PositiveFloat
+    clip_radius: PositiveFloat
+
+
+class AdaptiveClip(Settings):
+    minimum: PositiveFloat
+    maximum: PositiveFloat
+    target: Probability
+    rate: PositiveFloat
+    indicator_std: PositiveFloat
+
+
+class Noise(Settings):
+    sum_std: PositiveFloat
+    min_hidden: PositiveInt
+    max_colluding: NonNegativeInt
+    delta: float = Field(gt=0, lt=1)
+    illustrative_budget: PositiveFloat
+    adaptive: AdaptiveClip | None = None
+
+
 class ExperimentConfig(Settings):
     seed: int = Field(ge=0, lt=2**32)
     dataset: Literal["synthetic"]
@@ -70,8 +94,10 @@ class ExperimentConfig(Settings):
     learning_rate: PositiveFloat
     aggregation: Literal["plain"]
     weighting: Weighting
-    privacy: Literal["none"]
+    privacy: Literal["none", "gaussian_simulation"]
     resources: Resources | None = None
+    compression: Compression | None = None
+    noise: Noise | None = None
 
     @model_validator(mode="after")
     def check_sizes(self) -> Self:
@@ -83,7 +109,40 @@ class ExperimentConfig(Settings):
                 raise ValueError("Upload and recovery minima must each fit the cohort")
             if self.weighting != "uniform":
                 raise ValueError("Resource experiments require fixed uniform weighting")
+        if self.compression:
+            if self.weighting != "uniform" or self.compression.k > self.classes * (
+                self.features + 1
+            ):
+                raise ValueError(
+                    "Compression requires uniform weighting and K <= dimension"
+                )
+        if (self.privacy == "gaussian_simulation") != (self.noise is not None):
+            raise ValueError(
+                "Gaussian simulation requires explicit matching noise settings"
+            )
+        if self.noise:
+            if not self.compression:
+                raise ValueError(
+                    "Noise requires an explicit compression and clipping policy"
+                )
+            minimum = self.resources.min_uploads if self.resources else self.cohort_size
+            if self.noise.min_hidden + self.noise.max_colluding > minimum:
+                raise ValueError(
+                    "Infeasible hidden-share assumption at minimum uploads"
+                )
+            a = self.noise.adaptive
+            if a and not a.minimum <= self.compression.clip_radius <= a.maximum:
+                raise ValueError("Initial clip radius outside adaptive bounds")
         return self
+
+    @property
+    def upload_size(self) -> int:
+        k = (
+            self.compression.k
+            if self.compression
+            else self.classes * (self.features + 1)
+        )
+        return k + int(bool(self.noise and self.noise.adaptive))
 
 
 class UniqueLoader(yaml.SafeLoader):

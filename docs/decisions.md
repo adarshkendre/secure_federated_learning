@@ -1,5 +1,13 @@
 # Engineering decisions
 
+## Phase 3
+
+- Shared support uses NumPy domain 6 keyed by the public seed and attempt number. Randomly round the proportional weight quota and assign the balance to bias. Sample without replacement inside each stratum and sort global indices. A small support can omit a stratum. K equal to dimension yields identity. The frozen round includes support, radius and threshold assumptions. Context mismatches are rejected.
+- Each client projects its local delta plus gamma times its previous residual. Zero the selected entries in this corrected vector before bounding the remainder by E. Clip only the projection to C. Compute norms in float64 and step rounded float32 components toward zero if a bound is exceeded. Gamma zero disables reuse. A schema mismatch fails closed. Residual lifetime is one run without an age cutoff.
+- Stage residuals locally. On release commit only accepted contributions, including accepted clients absent from recovery. Clear pending state on dropout and abort. Confirmed releases count even when application fails. No residuals enter artifact files. Recovery from a process crash remains outside this in-memory protocol.
+- Plain aggregation sums the K entries and optionally one separately noised indicator. Divide by frozen B before scattering into a zero vector. The model receives no change outside support. The indicator compares the projected norm before clipping against C. Update the next radius using the noisy fixed-slot fraction, with absent slots contributing zero. Clamp the fraction to [0,1] and the resulting radius to public bounds. No raw bits are logged.
+- The noise stream uses fresh NumPy generator entropy per upload, independent of deterministic experiment seeds. This is a numerical simulation. The public budget limits the illustrative aggregate calculation. No cryptographic implementation or transcript-level certification is implied.
+
 ## Phase 2
 
 - Omitting the resources block keeps Phase 1 behavior. With resources enabled, clients cycle through the low, medium and high profiles in roster order. Profile parameters are synthetic scenario inputs. Training time depends only on class and epoch count. Admission never reads private loss, model values or shard sizes.

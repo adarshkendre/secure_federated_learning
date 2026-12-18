@@ -15,6 +15,10 @@ class Round:
     members: tuple[int, ...]
     min_uploads: int | None = None
     min_recovery: int | None = None
+    support: tuple[int, ...] = ()
+    clip_radius: float | None = None
+    min_hidden: int = 0
+    max_colluding: int = 0
 
 
 @dataclass(frozen=True)
@@ -41,6 +45,8 @@ def aggregate(
         raise ValueError("Invalid cohort or insufficient uploads")
     if weighting != "uniform" and len(uploads) != len(cohort):
         raise ValueError("Sample-weighted baseline requires full participation")
+    if len(uploads) - context.max_colluding < context.min_hidden:
+        raise ValueError("Insufficient simulated hidden shares")
     if context.min_recovery is not None:
         if not 1 <= context.min_recovery <= len(responders) or not responders.issubset(
             {msg.client_id for msg in uploads}

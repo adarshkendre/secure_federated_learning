@@ -6,15 +6,27 @@ import torch
 from torch import nn
 
 from .aggregation import Round, Upload
+from .compression import clip_l2, project
 from .config import ExperimentConfig
 from .data import Partition
 from .models import check_vector, flatten, schema
+from .privacy import noisy_payload
 
 
-@dataclass(frozen=True)
+@dataclass
 class Client:
     client_id: int
     data: Partition
+    residual: torch.Tensor | None = None
+    pending: tuple[Round, torch.Tensor] | None = None
+    residual_layout: str | None = None
+
+    def finish(self, context: Round, included: bool) -> None:
+        if self.pending and self.pending[0] == context:
+            if included:
+                self.residual = self.pending[1]
+                self.residual_layout = context.layout
+            self.pending = None
 
     def train(
         self, context: Round, broadcast: nn.Linear, cfg: ExperimentConfig
@@ -37,4 +49,21 @@ class Client:
         before = flatten(broadcast)
         delta = flatten(model) - before
         check_vector(delta, before.numel())
+        if cfg.compression:
+            if context.clip_radius is None or self.residual_layout not in (
+                None,
+                context.layout,
+            ):
+                raise ValueError("Invalid clipping or residual schema")
+            if self.pending is not None:
+                raise ValueError("Unresolved previous contribution")
+            projected, candidate = project(
+                delta, self.residual, context.support, cfg.compression
+            )
+            delta = clip_l2(projected, context.clip_radius)
+            if cfg.noise:
+                within = projected.double().norm().item() <= context.clip_radius
+                delta = noisy_payload(delta, within, cfg.noise)
+            check_vector(delta, cfg.upload_size)
+            self.pending = (context, candidate)
         return Upload(context, self.client_id, n, delta)

@@ -4,7 +4,7 @@
 
 A BE Computer Engineering research project exploring federated learning on heterogeneous edge devices with resource-aware client admission, shared sparse updates, bounded error feedback, client-level differential privacy and secure aggregation.
 
-> **Phases 1 and 2** run synchronous PyTorch training with optional heterogeneous devices, admission policies and dropouts. The trusted local runner sees plain individual updates. No privacy or encryption is provided. See [implementation status](docs/implementation_status.md) for verification and limitations.
+> **Phases 1–3** support dense and sparse CPU training, heterogeneous devices, dropouts and optional Gaussian noise simulation. The runner sees individual uploads. No privacy or encryption is provided. See [implementation status](docs/implementation_status.md) for verified results.
 
 ## Problem statement
 
@@ -99,6 +99,19 @@ Both simulate 12 clients over 10 attempts. They filter by availability, memory, 
 
 An attempt needs six feasible devices, five accepted uploads and four recovery responses. Check `failure_phase` in aborted rows and `by_class` in the summary. Modeled resource totals include aborted work. Host runtime appears separately as `elapsed_s`. See [evaluation](docs/evaluation.md) for formulas and [decisions](docs/decisions.md) for assumptions.
 
+## Phase 3 sparse training and illustrative accounting
+
+Use new output directories for each run.
+
+```bash
+python -m fededge.cli run --config configs/sparse.yaml --output runs/demo-sparse
+python -m fededge.cli run --config configs/noise_simulation.yaml --output runs/demo-noise
+```
+
+Both demos retain Phase 2 device settings. Every client in an attempt uses the same 10 of 39 model coordinates. Clients carry bounded errors on omitted coordinates and clip the projected update. The second demo adds fresh Gaussian draws and adapts the next clipping radius from a noisy aggregate. Its public seed reproduces the schedule and support, while the noise and learning outcomes vary.
+
+Inspect `coordinate_coverage`, `upload_payload_bytes` and `modeled.uplink_bytes` in the summary. The optional `accounting` section describes an ideal aggregate under hypothetical assumptions. **No differential privacy guarantee applies to this plain simulator.** Read the [threat model](docs/threat_model.md) and [accounting formulas](docs/evaluation.md) before interpreting the numbers.
+
 ## Experiments
 
 The research plan starts with 100 logical clients and 10 invitations per round; the smoke test is smaller. Compare dense FedAvg, dense aggregation/privacy variants and sparse variants with uniform versus resource-aware scheduling. Record accuracy/loss, latency, uplink/downlink/control bytes, round failures, resource consumption, participation coverage and privacy assumptions. Separate simulated and measured hardware costs. Compare at matched conditions and report uncertainty across seeds.
@@ -109,7 +122,7 @@ Each output directory contains `manifest.json`, `rounds.jsonl` and `summary.json
 
 - [x] Phase 1: CPU-first dense FL simulator and offline smoke test
 - [x] Phase 2: Resource-aware scheduling and failure handling
-- [ ] Phase 3: Compression, residuals, clipping and illustrative noise/accounting
+- [x] Phase 3: Compression, residuals, clipping and illustrative noise/accounting
 - [ ] Phase 4: Threshold aggregation simulation and vetted secure backend investigation
 - [ ] Phase 5: Real benchmark experiments and monitoring dashboard
 - [ ] Phase 6: Extended experiments, optional hardware tests and final report

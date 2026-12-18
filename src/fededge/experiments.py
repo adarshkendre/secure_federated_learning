@@ -13,6 +13,7 @@ from .coordinator import Coordinator
 from .data import make_data
 from .metrics import add_attempt
 from .models import schema
+from .privacy import BudgetStop
 
 
 def write_json(path: Path, data: dict) -> None:
@@ -22,8 +23,7 @@ def write_json(path: Path, data: dict) -> None:
 
 
 def run(cfg: ExperimentConfig, output: Path) -> dict:
-    if cfg.aggregation != "plain" or cfg.privacy != "none":
-        raise ValueError("Only plain nonprivate aggregation is available")
+    cfg = ExperimentConfig.model_validate(cfg.model_dump())
     try:
         output.mkdir(parents=True, exist_ok=False)
     except FileExistsError as exc:
@@ -36,7 +36,7 @@ def run(cfg: ExperimentConfig, output: Path) -> dict:
     clients = [Client(i, part) for i, part in enumerate(shards)]
     server = Coordinator(cfg, run_id, clients, public)
     common = dict(
-        artifact_version=2 if cfg.resources else 1,
+        artifact_version=3 if cfg.compression else 2 if cfg.resources else 1,
         run_id=run_id,
         aggregation=cfg.aggregation,
         privacy="not_provided",
@@ -45,6 +45,14 @@ def run(cfg: ExperimentConfig, output: Path) -> dict:
         energy="modeled" if cfg.resources else "unavailable",
         network="modeled" if cfg.resources else "unavailable",
     )
+    if cfg.compression:
+        common.update(
+            simulation_only=True,
+            noise_mode=cfg.privacy,
+            coordinates=cfg.compression.k,
+            dimension=cfg.classes * (cfg.features + 1),
+            upload_payload_bytes=cfg.upload_size * 4,
+        )
     write_json(
         output / "manifest.json",
         dict(
@@ -91,12 +99,18 @@ def run(cfg: ExperimentConfig, output: Path) -> dict:
                     loss=row["loss"],
                     evaluated_version=row["version_after"],
                 )
+            if cfg.compression:
+                summary["coordinate_coverage"] = row["coordinate_coverage"]
 
         try:
             for _ in range(cfg.rounds):
                 server.step(record)
             summary["status"] = "completed" if summary["applied"] else "all_aborted"
+        except BudgetStop:
+            summary["status"] = "illustrative_budget_stop"
         finally:
+            if server.ledger:
+                summary["accounting"] = server.ledger.report()
             summary.update(
                 elapsed_s=perf_counter() - start, model_version=server.state.version
             )

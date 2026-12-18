@@ -14,7 +14,7 @@ def main() -> None:
         description="FedEdge-PR offline, nonprivate CPU simulator"
     )
     commands = parser.add_subparsers(required=True)
-    command = commands.add_parser("run", help="Train a synthetic dense baseline")
+    command = commands.add_parser("run", help="Train a synthetic dense or sparse model")
     command.add_argument(
         "--config", required=True, type=Path, help="Experiment YAML file"
     )
