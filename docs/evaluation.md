@@ -1,5 +1,66 @@
 # Interpreting an offline run
 
+## Phase 6 studies and schema v6
+
+See the [study commands](../README.md#phase-6-paired-studies) and [observed results](phase6_report.md). Fashion-MNIST retains schema v5. New image manifests record repository, revision, SHA-256 per split and final test size. The exact source paths and checksums are in [vision.py](../src/fededge/vision.py). Use the pinned files with the cache names below or opt in to retrieval with `--download`. Corrupt files stop preparation.
+
+- [Flower FEMNIST](https://huggingface.co/datasets/flwrlabs/femnist/blob/main/README.md) lists BSD-2-Clause and NIST SD19 provenance. Revision `df739a2b09df2b5cc1ec93107659b9a9a8566487` supplies `data/train-00000-of-00001.parquet`. Cache it as `data/femnist/train.parquet`. We counted 814,277 examples from 3,597 writers. Seed domain 8 permutes writers, reserves the first client-count identities for training and divides the remainder into disjoint validation and test pools. After one random example per training writer, draw remaining training rows without replacement across those writers. Each held-out pool supplies public_size rows without replacement. Insufficient capacity stops the study. This custom split differs from LEAF benchmarks.
+- [CIFAR-10 Parquet](https://huggingface.co/datasets/uoft-cs/cifar10) revision `0b2714987fa478483af9968de7c934580d0bb9a2` supplies `plain_text/{train,test}-00000-of-00001.parquet`. Cache as `data/cifar10/train.parquet` and `data/cifar10/test.parquet`. Shuffle the 50,000 training rows, reserve validation and use IID or Dirichlet training shards. Evaluate once on the 10,000 test images after training. See the [original CIFAR description](https://www.cs.toronto.edu/~kriz/cifar.html). The mirror's licensing is unclear. No redistribution rights are assumed for cached files.
+
+### Pairing and interpretation
+
+Study YAML resolves `base` relative to the study file. Supply two or more unique seeds and distinct named arms, including an unchanged `reference: {}`. The engine validates all resulting configurations before training. Each arm has its own directory, manifest, attempt log and summary per seed. The random draws for client availability and each failure stage depend on seed, attempt and client. Changing selection or thresholds can change realized participation. Simulated private randomness stays independent of public seeds.
+
+For each metric, `n` counts available runs. `sd` uses the sample denominator n − 1. `pairs` counts seeds with both scores, and `paired_mean` and `paired_sd` summarize within-seed differences from reference. Missing results and undefined deviations stay blank in CSV and null in JSON. Zero applied attempts contribute to abort and target counts without inventing an accuracy. The mean of target_reached is the fraction attaining validation target. Unreached runs are right-censored. Use individual first_target entries for observed costs. No averaging over successful runs alone estimates unconditional time to target.
+
+Coverage measures distinct clients included in applied rounds divided by population. Uplink bytes exclude separately logged control traffic. Latency and energy sum modeled costs across all attempts. Abort rates, directional control traffic, host timings and class counts remain available in each summary. Seed variation combines data, initialization and device traces. Three seeds support descriptive comparisons only.
+
+## Phase 5 Fashion-MNIST and schema v5
+
+Run the [README commands](../README.md#phase-5-fashion-mnist-and-dashboard) from the project root. Use an unused output path. An interrupted study leaves the individual run artifacts available. The CLI creates study-level CSV and JSON files after all jobs finish.
+
+### Dataset and protocol
+
+The [official Fashion-MNIST repository](https://github.com/zalandoresearch/fashion-mnist#usage) provides the four gzip files and reference checksums. For offline setup, copy the original files into `data/FashionMNIST/raw/` without extracting them. Image and label magic numbers, split lengths, shape and the label range are validated. A checksum failure stops the run without replacing the file.
+
+The shipped CPU pilot shuffles the 60,000 training rows for each seed and selects 1,200 for training plus a disjoint 400 for validation. The remaining training rows are unused. The per-round `accuracy` and `loss` refer to validation. Each final model with an applied update is evaluated once on all 10,000 official test images, in batches of at most 256. Read `summary.test.accuracy` and `summary.test.loss` separately. Runs with no applied update have no test result. A failed final evaluation leaves a failed summary. Do not tune on the reported test scores.
+
+For a larger run, copy `configs/fashion.yaml` and change the train and validation counts, clients, cohort, device profiles and thresholds consistently. For a single non-IID run set `partition: dirichlet` and specify `alpha: 0.5`. Omit alpha for IID. Smaller alpha generally produces stronger label concentration. Per-client counts vary. Partition identifiers remain local. See [decisions](decisions.md) for the empty-shard repair.
+
+### Comparisons
+
+The study YAML resolves its base experiment relative to the YAML file. Every seed runs IID and each requested concentration crossed with the scheduling policies and two coordinate budgets. Other settings come from the same base file. Dense uses all coordinates with the same projection, clipping and uniform fixed denominator as sparse. It is distinct from the sample-weighted baseline. The low, medium and high device classes, attempt budget, optimizer, validation target, partition draws and potential dropout events match within each pair. Changes in eligibility and realized activity can still alter the number of applied rounds.
+
+The configured target is validation accuracy of 0.50. `first_target` records the first qualifying attempt, elapsed host seconds and available cumulative modeled traffic, latency and energy, including prior aborts. A missed target yields `target_reached: false` with no attainment time. Treat this as right-censored at the last attempt.
+
+The study CSV gives observation count, mean and sample standard deviation for each metric by method. Missing scores are excluded from score statistics. Abort counts and the target attainment proportion still include those runs. The study JSON includes per-run aggregate values. Summaries report fractions for accuracy and coverage, seconds for time, joules for energy and bytes for traffic. Resource costs come from the simulator. Host runtime includes final evaluation, and the first run may include data loading and optimizer startup. Avoid inferring device throughput from host timings.
+
+### Dashboard checks
+
+Launch `python -m streamlit run src/fededge/dashboard.py` from the project root. Select the dataset, primary run and optional comparison runs. Learning curves show evaluated attempts along attempt number or cumulative attempt seconds. The resource and round tabs show the primary run only. The comparison tab can display a whole study or export individual sanitized selections. It groups the runs under a study folder by partition, scheduler and coordinate budget. Keep unrelated runs outside that folder.
+
+The viewer reads `manifest.json`, `rounds.jsonl` and `summary.json` under `runs/` on refresh. It skips incomplete or inconsistent sets. Only numeric aggregate fields and recognized categories are passed to the interface. The study view requires a completed comparison CSV as a marker and computes the displayed means from the sanitized summaries. No raw images, per-client deltas, residuals, individual identifiers or seeds are exported.
+
+## Phase 4 threshold oracle and schema v4
+
+Simulated runs label confidentiality false. Upload and recovery counts remain separate. For noisy float runs the assumed hidden count is accepted uploads minus maximum colluding clients. Validation requires the minimum uploads to cover both colluders and required hidden shares. Unit tests also force an insufficient hidden count directly at the oracle boundary. All three gates must pass before returning a noisy mean.
+
+### Fixed-point experiment
+
+Nearest-even rounding maps each clipped coordinate x to round(Sx) modulo q. Each addition is reduced in int64 with q at most 2³². Decode residues above floor(q/2) by subtracting q. Reject the ambiguous midpoint for even q. Divide by S times the public invitation count M and cast to float32. The full-cohort safety check requires M ceil(SC) ≤ floor((q−1)/2). Signed headroom is the difference between the right and left sides. Each release starts from zero, so sums never accumulate across attempts.
+
+The maximum coordinate rounding error before the final float cast is m/(2SM) ≤ 1/(2S) for m accepted clients. The modeled uplink charges the minimum whole bytes per residue and keeps control bytes separate. Encoding happens inside the local simulator. No wire serialization, network traffic or cryptographic overhead is measured.
+
+The reproducible `test_precision_sweep` fixture generates six synthetic 128-coordinate vectors using PyTorch seed 42 and compares their decoded mean to a float64 reference at q = 65,536 and C = 0.25.
+
+| Scale | Signed headroom | Maximum observed absolute coordinate error |
+|---:|---:|---:|
+| 64 | 32,671 | 0.00501214 |
+| 1,000 | 31,267 | 0.00026853 |
+| 10,000 | 17,767 | 0.00002680 |
+
+Compare the integer demo with the Phase 3 noise-free sparse path when studying rounding. The float oracle demo also changes the noise and clipping policy, so its accuracy cannot isolate encoding effects.
+
 ## Phase 3 sparse experiments and schema v3
 
 Use the Phase 3 commands in the README. The sparse configuration uses fixed clipping. The Gaussian simulation also enables adaptive clipping. To isolate noise, remove the optional adaptive block in a copy of the noisy YAML. For a no-feedback comparison set gamma to zero. For a dense equivalence check choose K equal to dimension, no noise and a nonbinding clipping radius. The automated check compares every global parameter across three rounds.

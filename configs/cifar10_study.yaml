@@ -1,0 +1,6 @@
+base: cifar10.yaml
+seeds: [42, 43, 44]
+arms:
+  reference: {}
+  dense: {fraction: 1.0}
+  no-feedback: {gamma: 0.0}

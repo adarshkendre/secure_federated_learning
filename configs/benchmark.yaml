@@ -1,0 +1,4 @@
+base: fashion.yaml
+seeds: [42, 43, 44]
+alphas: [0.5]
+policies: [uniform, fair]

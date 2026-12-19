@@ -29,7 +29,7 @@ class Client:
             self.pending = None
 
     def train(
-        self, context: Round, broadcast: nn.Linear, cfg: ExperimentConfig
+        self, context: Round, broadcast: nn.Module, cfg: ExperimentConfig
     ) -> Upload:
         if context.layout != schema(broadcast) or self.client_id not in context.members:
             raise ValueError("Invalid broadcast")

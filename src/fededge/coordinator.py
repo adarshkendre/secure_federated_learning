@@ -5,11 +5,12 @@ import numpy as np
 
 from .aggregation import GlobalModel, Round, aggregate
 from .client import Client
-from .compression import scatter, shared_support
+from .compression import model_support, scatter
 from .config import ExperimentConfig
 from .data import Partition
 from .models import evaluate, flatten, initialize, schema
 from .privacy import BudgetStop, Ledger, next_radius
+from .protocol import GateFailure, ThresholdOracle
 from .scheduler import Scheduler
 
 
@@ -21,7 +22,12 @@ class Coordinator:
         clients: list[Client],
         public: Partition,
     ):
-        self.cfg = cfg
+        self.cfg = ExperimentConfig.model_validate(cfg.model_dump())
+        self.oracle = (
+            ThresholdOracle(cfg.upload_size, cfg.cohort_size, cfg.fixed_point)
+            if cfg.aggregation == "simulated"
+            else None
+        )
         self.run_id = run_id
         self.clients = clients
         self.public = public
@@ -41,24 +47,43 @@ class Coordinator:
                 cfg.cohort_size,
                 vector.numel() * vector.element_size(),
                 cfg.local_epochs,
-                cfg.upload_size * vector.element_size(),
+                cfg.upload_bytes,
             )
+
+    def reconcile(self) -> bool:
+        """Retry a released model update or acknowledge an already applied one."""
+        if not self.oracle or not self.oracle.pending:
+            return False
+        ctx = self.oracle.pending
+        if ctx.round_id not in self.state.applied:
+            delta = self.oracle.recover(ctx).mean
+            if ctx.support:
+                delta = scatter(
+                    delta[: len(ctx.support)],
+                    ctx.support,
+                    flatten(self.state.model).numel(),
+                )
+            self.state.apply(ctx, delta)
+        self.oracle.acknowledge(ctx)
+        return True
 
     def step(self, record: Callable[[dict], None]) -> dict:
         start = perf_counter()
         cfg = self.cfg
+        if self.oracle and self.oracle.pending:
+            raise RuntimeError("Reconcile pending release before starting a new round")
         if self.ledger and self.radius is not None and cfg.noise:
             if self.ledger.preview(self.radius) > cfg.noise.illustrative_budget:
                 raise BudgetStop("Illustrative budget exhausted before admission")
         self.attempts += 1
         model = self.state.model
-        size = model.weight.numel() + model.bias.numel()
+        lengths = [p.numel() for p in model.parameters()]
+        size = sum(lengths)
         support = (
-            shared_support(
+            model_support(
                 cfg.seed,
                 self.attempts,
-                model.weight.numel(),
-                model.bias.numel(),
+                lengths,
                 cfg.compression.k,
             )
             if cfg.compression
@@ -101,9 +126,15 @@ class Coordinator:
                 clip_radius=self.radius,
                 coordinates=len(support),
                 fraction=len(support) / size,
-                upload_payload_bytes=4 * cfg.upload_size,
+                upload_payload_bytes=cfg.upload_bytes,
                 simulation_only=True,
                 noise_mode=cfg.privacy,
+            )
+        if self.oracle:
+            row.update(
+                simulation_only=True,
+                encoding="fixed_point" if cfg.fixed_point else "float32",
+                upload_payload_bytes=cfg.upload_bytes,
             )
         try:
             if plan:
@@ -117,21 +148,31 @@ class Coordinator:
                     raise ValueError("Unexpected upload sender or round")
                 if not plan or i in plan.accepted:
                     uploads.append(msg)
-            if plan and plan.failure:
+            if (
+                plan
+                and plan.failure
+                and (not self.oracle or plan.failure == "admission")
+            ):
                 row.update(failure_phase=plan.failure)
                 return row
             phase = "aggregation"
-            delta = aggregate(
-                ctx,
-                uploads,
-                cfg.upload_size,
-                cfg.weighting,
-                responders=plan.responders if plan else frozenset(),
-            )
+            responders = plan.responders if plan else frozenset()
+            if self.oracle:
+                try:
+                    receipt = self.oracle.release(ctx, uploads, responders)
+                except GateFailure as exc:
+                    row["failure_phase"] = exc.phase
+                    return row
+                delta = receipt.mean
+                included = set(receipt.included)
+            else:
+                delta = aggregate(
+                    ctx, uploads, cfg.upload_size, cfg.weighting, responders=responders
+                )
+                included = {msg.client_id for msg in uploads}
             row.update(
                 status="released", accepted=len(uploads), release_id=ctx.round_id
             )
-            included = {msg.client_id for msg in uploads}
             if self.ledger and ctx.clip_radius is not None:
                 self.ledger.charge(ctx.round_id, ctx.clip_radius)
             if self.scheduler and plan:
@@ -147,6 +188,9 @@ class Coordinator:
             phase = "apply"
             self.state.apply(ctx, delta)
             row.update(status="applied")
+            if self.oracle:
+                phase = "acknowledgement"
+                self.oracle.acknowledge(ctx)
             phase = "evaluation"
             row.update(evaluate(model, self.public))
         except (ValueError, RuntimeError, OverflowError):

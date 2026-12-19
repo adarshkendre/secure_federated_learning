@@ -27,6 +27,27 @@ def shared_support(
     return tuple(np.sort(np.concatenate((first, second))).tolist())
 
 
+def model_support(
+    seed: int, attempt: int, lengths: list[int], k: int
+) -> tuple[int, ...]:
+    if len(lengths) == 2:
+        return shared_support(seed, attempt, *lengths, k)
+    total = sum(lengths)
+    if not 1 <= k <= total:
+        raise ValueError("Invalid model support size")
+    rng = np.random.default_rng([seed, 6, attempt])
+    # A single randomized offset makes proportional quotas sum to exactly K.
+    offset = int(rng.integers(total))
+    start = 0
+    result = []
+    for length in lengths:
+        end = start + length
+        quota = (end * k + offset) // total - (start * k + offset) // total
+        result.extend((start + rng.choice(length, quota, replace=False)).tolist())
+        start = end
+    return tuple(sorted(result))
+
+
 def indices(support: tuple[int, ...], size: int) -> Tensor:
     if (
         not support

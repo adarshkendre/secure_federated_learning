@@ -1,0 +1,13 @@
+base: fashion_extended.yaml
+seeds: [42, 43, 44]
+arms:
+  reference: {}
+  dense: {fraction: 1.0}
+  half: {fraction: 0.5}
+  one-percent: {fraction: 0.01}
+  no-feedback: {gamma: 0.0}
+  cost: {policy: cost}
+  uniform: {policy: uniform}
+  stricter-upload: {min_uploads: 9}
+  stricter-recovery: {min_recovery: 8}
+  early-loss: {swap_early_recovery: true}

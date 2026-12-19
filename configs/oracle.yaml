@@ -1,0 +1,79 @@
+seed: 42
+dataset: synthetic
+partition: iid
+model: linear
+clients: 12
+cohort_size: 6
+rounds: 10
+train_size: 601
+public_size: 200
+features: 12
+classes: 3
+local_epochs: 2
+batch_size: 16
+learning_rate: 0.1
+aggregation: simulated
+weighting: uniform
+privacy: gaussian_simulation
+resources:
+  policy: fair
+  deadline_s: 3.0
+  required_memory_bytes: 67108864
+  reserve_j: 1.0
+  min_uploads: 5
+  min_recovery: 4
+  recovery_s: 0.1
+  control_bytes: 32
+  low:
+    down_bps: 64000
+    up_bps: 32000
+    memory_bytes: 134217728
+    energy_j: 14
+    train_s_per_epoch: 1.1
+    train_w: 1.5
+    radio_w: 0.5
+    availability: 0.8
+    early_dropout: 0.1
+    upload_dropout: 0.2
+    recovery_dropout: 0.25
+  medium:
+    down_bps: 256000
+    up_bps: 128000
+    memory_bytes: 268435456
+    energy_j: 18
+    train_s_per_epoch: 0.6
+    train_w: 2.0
+    radio_w: 0.8
+    availability: 0.9
+    early_dropout: 0.08
+    upload_dropout: 0.15
+    recovery_dropout: 0.2
+  high:
+    down_bps: 1000000
+    up_bps: 512000
+    memory_bytes: 536870912
+    energy_j: 24
+    train_s_per_epoch: 0.25
+    train_w: 3.0
+    radio_w: 1.0
+    availability: 0.95
+    early_dropout: 0.05
+    upload_dropout: 0.1
+    recovery_dropout: 0.15
+compression:
+  k: 10
+  gamma: 0.9
+  residual_bound: 1.0
+  clip_radius: 0.25
+noise:
+  sum_std: 0.5
+  min_hidden: 4
+  max_colluding: 1
+  delta: 0.00001
+  illustrative_budget: 30.0
+  adaptive:
+    minimum: 0.1
+    maximum: 0.5
+    target: 0.5
+    rate: 0.2
+    indicator_std: 2.0

@@ -75,7 +75,7 @@ def aggregate(
 
 
 class GlobalModel:
-    def __init__(self, model: nn.Linear):
+    def __init__(self, model: nn.Module):
         self.model = model
         self.version = 0
         self.applied: set[str] = set()

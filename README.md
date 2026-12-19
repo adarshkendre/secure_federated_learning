@@ -4,7 +4,7 @@
 
 A BE Computer Engineering research project exploring federated learning on heterogeneous edge devices with resource-aware client admission, shared sparse updates, bounded error feedback, client-level differential privacy and secure aggregation.
 
-> **Phases 1–3** support dense and sparse CPU training, heterogeneous devices, dropouts and optional Gaussian noise simulation. The runner sees individual uploads. No privacy or encryption is provided. See [implementation status](docs/implementation_status.md) for verified results.
+> **Phases 1–6** support CPU-based federated CNN training on Fashion-MNIST, FEMNIST and CIFAR-10, paired experiments and a read-only dashboard. Network and energy costs are simulated. The local runner can see individual uploads. No privacy or encryption is provided. See the [Phase 6 report](docs/phase6_report.md) for measured outcomes and limitations.
 
 ## Problem statement
 
@@ -37,9 +37,9 @@ flowchart LR
 
 Raw training data remains in each client partition. The plain baseline and aggregation simulator are not cryptographically secure. A real secure backend and a matching finite-precision DP accountant are separate validation milestones.
 
-## Proposed stack
+## Stack
 
-Phase 1 uses Python 3.11, PyTorch, NumPy, Pydantic and PyYAML. Development extras include pytest and Ruff. See [pyproject.toml](pyproject.toml) for pins. Benchmark and dashboard dependencies are deferred.
+Python 3.11, PyTorch, NumPy, Pydantic, PyYAML, PyArrow, Pillow, Streamlit, pandas and Plotly. Development extras include pytest and Ruff. See [pyproject.toml](pyproject.toml) for pins.
 
 ## Documentation
 
@@ -112,6 +112,57 @@ Both demos retain Phase 2 device settings. Every client in an attempt uses the s
 
 Inspect `coordinate_coverage`, `upload_payload_bytes` and `modeled.uplink_bytes` in the summary. The optional `accounting` section describes an ideal aggregate under hypothetical assumptions. **No differential privacy guarantee applies to this plain simulator.** Read the [threat model](docs/threat_model.md) and [accounting formulas](docs/evaluation.md) before interpreting the numbers.
 
+## Phase 4 threshold aggregation simulator
+
+Run the float and fixed-point examples from the activated environment. Choose fresh directories on subsequent runs.
+
+```bash
+python -m fededge.cli run --config configs/oracle.yaml --output runs/demo-oracle
+python -m fededge.cli run --config configs/fixed_point.yaml --output runs/demo-fixed
+python -m pytest -q tests/unit/test_oracle.py tests/integration/test_oracle_runs.py
+```
+
+Both demos use `aggregation: simulated` and freeze the accepted uploads before recovery. The float example adds simulated noise and requires enough assumed hidden shares. The fixed-point example uses clipped, noise-free updates and signed modular sums. It has no privacy accountant. Check `aborts_by_phase`, `encoding` and `modeled.uplink_bytes` in each summary. The integer summary also gives the signed headroom and rounding bound.
+
+The runner provides no cryptographic confidentiality. Requests for `secure` fail before training. See the [backend review](docs/secure_backend_review.md) for candidate integrations and unresolved checks.
+
+## Phase 5 Fashion-MNIST and dashboard
+
+Run these commands from the repository root with the environment activated. Reinstall the updated project with `uv pip install -e ".[dev]"` if upgrading from Phase 4.
+
+```bash
+python -m fededge.cli run --config configs/fashion.yaml --output runs/demo-fashion --download
+python -m fededge.cli compare --config configs/benchmark.yaml --output runs/demo-study
+python -m streamlit run src/fededge/dashboard.py
+```
+
+The first command permits downloading missing gzip files from [Zalando's Fashion-MNIST repository](https://github.com/zalandoresearch/fashion-mnist). Omit `--download` when the four original files already exist in `data/FashionMNIST/raw/`. Both CLI commands check the published checksums and refuse to replace a mismatched file. Default tests use offline fixtures.
+
+The example trains a 9,098-parameter CNN on 1,200 training images distributed across 12 clients. It validates on 400 held-out images and evaluates the final model once on the official 10,000-image test set. Increase the training and validation sizes in a separate YAML file for a larger experiment. Together they must fit the official training split.
+
+`benchmark.yaml` runs 24 combinations across three seeds, IID and Dirichlet α = 0.5, uniform and fair scheduling, and dense and sparse uploads. To include α = 0.1 and 1.0 as well, use the 48-run matrix below.
+
+```bash
+python -m fededge.cli compare --config configs/benchmark_full.yaml --output runs/demo-full
+```
+
+Each study writes individual run directories plus `comparison.csv` and `comparison.json`. Open the [local dashboard](http://127.0.0.1:8501) and select a dataset and run in the sidebar. Use **Compare & export** to explore study averages, compare individual runs or download aggregate CSVs. **Refresh artifacts** rescans completed files, including nested benchmark directories. Stop the server with Ctrl+C when running it from your terminal.
+
+## Phase 6 paired studies
+
+Use a fresh output directory per invocation. After installing the project, run any study from the repository root. Only include `--download` to acquire missing datasets. The flag is unnecessary with the verified local cache. Default tests use in-memory fixtures.
+
+```bash
+python -m fededge.cli ablate --config configs/ablations.yaml --output runs/demo-extended --download
+python -m fededge.cli ablate --config configs/skew_study.yaml --output runs/demo-skew
+python -m fededge.cli ablate --config configs/femnist_study.yaml --output runs/demo-writers --download
+python -m fededge.cli ablate --config configs/cifar10_study.yaml --output runs/demo-rgb --download
+python -m fededge.cli ablate --config configs/noise_ablations.yaml --output runs/demo-noise-study
+python -m streamlit run src/fededge/dashboard.py
+```
+
+For one training run use `python -m fededge.cli run --config configs/femnist.yaml --output runs/demo-writer-single` or substitute `configs/cifar10.yaml`. Open **Compare & export** on any study run to explore paired differences by metric. Each study saves `ablation.csv` and `ablation.json` alongside the individual runs. See [evaluation](docs/evaluation.md) for cache paths, splits and statistics.
+
 ## Experiments
 
 The research plan starts with 100 logical clients and 10 invitations per round; the smoke test is smaller. Compare dense FedAvg, dense aggregation/privacy variants and sparse variants with uniform versus resource-aware scheduling. Record accuracy/loss, latency, uplink/downlink/control bytes, round failures, resource consumption, participation coverage and privacy assumptions. Separate simulated and measured hardware costs. Compare at matched conditions and report uncertainty across seeds.
@@ -123,9 +174,9 @@ Each output directory contains `manifest.json`, `rounds.jsonl` and `summary.json
 - [x] Phase 1: CPU-first dense FL simulator and offline smoke test
 - [x] Phase 2: Resource-aware scheduling and failure handling
 - [x] Phase 3: Compression, residuals, clipping and illustrative noise/accounting
-- [ ] Phase 4: Threshold aggregation simulation and vetted secure backend investigation
-- [ ] Phase 5: Real benchmark experiments and monitoring dashboard
-- [ ] Phase 6: Extended experiments, optional hardware tests and final report
+- [x] Phase 4: Threshold aggregation simulation, fixed-point experiments and backend investigation
+- [x] Phase 5: Fashion-MNIST benchmark experiments and monitoring dashboard
+- [x] Phase 6: Extended CPU experiments, ablations and research report. Optional physical edge trials remain open.
 
 ## Privacy and limitations
 

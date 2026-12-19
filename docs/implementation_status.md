@@ -1,5 +1,62 @@
 # FedEdge-PR implementation status
 
+## Phase 6 implemented and verified on CPU
+
+The [research report](phase6_report.md) covers 66 real executions across five study configurations. CLI `ablate` supports paired variants, censored targets, CSV and JSON statistics. FEMNIST and CIFAR-10 use verified local Parquet files. The dashboard shows writer and RGB runs and paired charts. No physical-device, cryptographic or certified privacy results are claimed.
+
+- `uv pip install --offline -e ".[dev]" -c constraints-windows-py311.txt` rebuilt the editable installation. `uv pip check` found all 55 packages compatible.
+- `python -m pytest -q tests/unit/test_phase6.py tests/integration/test_phase6_runs.py` passed 17 tests. `python -m pytest -q` passed all 131 tests.
+- Ruff fixed five lint findings and formatted eleven files. `ruff check .` and `ruff format --check .` passed across 36 files.
+- Independent pandas/NumPy checks reconstructed arm configurations and verified 211 populated metric rows from 66 summaries. Round counts, abort counts and accumulated modeled uplink, latency and energy matched the attempt logs. Data and raw studies remain ignored by Git.
+
+## Phase 5 implemented and verified
+
+The CPU CNN, Fashion-MNIST loader, IID and Dirichlet partitioning, paired comparison CLI and read-only dashboard are operational. Streamlit 1.52.2, Plotly 6.5.0 and pandas 2.3.3 were installed into the isolated Python 3.11 environment. All four official gzip files were explicitly downloaded using the dataset preparation function and matched the published checksums.
+
+### Commands and outcomes
+
+- `python -m fededge.cli run --config configs/fashion.yaml --output runs/fashion-example` completed five updates in ten attempts. It reached 46% validation and 47.31% final test accuracy.
+- `python -m fededge.cli compare --config configs/benchmark.yaml --output runs/fashion-study` completed 24 runs.
+- `python -m fededge.cli compare --config configs/benchmark_full.yaml --output runs/fashion-full` completed 48 runs. All eight overlapping method summaries matched the smaller study. These repetitions are not independent seeds.
+- `python -m pytest -q tests/unit/test_fashion.py tests/integration/test_fashion_runs.py` passed 19 cases in 8.62 seconds. The fixtures exercise malformed files, implicit download refusal, partition coverage, CNN schema, final evaluation timing and failure, comparison output, sanitization, empty and aborted runs and interactive controls.
+- `python -m pytest -q` passed 114 offline cases in 13.29 seconds. `ruff check .` passed. `ruff format --check .` confirmed 32 formatted files. `uv pip check` confirmed 55 compatible packages.
+- `python -m streamlit run src/fededge/dashboard.py --server.headless true --server.address 127.0.0.1 --server.port 8501 --browser.gatherUsageStats false` served the local dashboard. The health endpoint returned ok. Browser inspection confirmed the learning and resource views.
+
+### Final test accuracy across the 48-run pilot
+
+Values are percentages, mean ± sample standard deviation over seeds 42, 43 and 44. Each run used 1,200 training images, 400 validation images and the full 10,000-image official test split. Dense and sparse refer to 9,098 and 2,275 selected parameters respectively.
+
+| Partition | Uniform dense | Uniform sparse | Fair dense | Fair sparse |
+|---|---:|---:|---:|---:|
+| IID | 53.80 ± 8.79 | 35.54 ± 2.18 | 55.07 ± 0.50 | 40.73 ± 6.84 |
+| Dirichlet α = 0.1 | 33.46 ± 8.34 | 19.46 ± 1.31 | 35.64 ± 14.26 | 25.62 ± 8.15 |
+| Dirichlet α = 0.5 | 45.71 ± 5.01 | 29.88 ± 6.57 | 47.43 ± 3.36 | 38.10 ± 5.61 |
+| Dirichlet α = 1.0 | 50.85 ± 9.94 | 38.55 ± 5.07 | 53.16 ± 8.71 | 39.02 ± 8.25 |
+
+Across 480 attempts, 248 updates were applied and 232 attempts aborted. Twelve runs reached 50% validation accuracy. Mean modeled uplink payload per fair-scheduled run fell from 1,977,299 bytes to 494,433 bytes with sparsification. The sparse arm had lower mean test accuracy in every paired condition. These limited training budgets and three seeds do not establish a general method ranking. Costs are modeled, and the study used plain aggregation without privacy protection.
+
+The [evaluation guide](evaluation.md) documents sampling, units and censoring. The generated files remain in ignored run directories. Full-dataset training, secure aggregation and formal DP validation are outside this pilot.
+
+## Phase 4 implemented and verified
+
+The threshold oracle, in-memory release reconciliation and signed fixed-point experiment are operational. The [backend review](secure_backend_review.md) covers Flower SecAgg+, TensorFlow Federated secure sum and the distributed discrete Gaussian research direction. No external backend was installed or certified.
+
+- `python -m pytest -q tests/unit/test_oracle.py tests/integration/test_oracle_runs.py` passed 18 tests in 17.23 seconds. Cases cover distinct gates, stale and duplicate messages, freeze semantics, denominator preservation, interrupted application, lost acknowledgment, modular boundaries, three precision scales, artifact labels and secure-mode refusal.
+- `python -m pytest -q` passed 95 tests in 25.77 seconds.
+- `ruff check .` passed. `ruff format --check .` confirmed 26 formatted files. `uv pip check` found 23 compatible packages.
+
+```bash
+python -m fededge.cli run --config configs/oracle.yaml --output runs/phase4-oracle
+python -m fededge.cli run --config configs/fixed_point.yaml --output runs/phase4-fixed
+```
+
+| Seed 42 example | Applied / attempted | Final accuracy | Loss | Modeled payload uplink |
+|---|---:|---:|---:|---:|
+| Float oracle with simulated noise | 5 / 10 | 55% | 0.886208 | 2,508 bytes |
+| Noise-free fixed point | 5 / 10 | 59% | 0.883654 | 1,140 bytes |
+
+Each run aborted four times at upload and once at recovery. Round IDs, version preservation, threshold counts, final accuracy and payload totals were checked against saved artifacts. The float path recorded five illustrative charges. The integer path has no epsilon. Noise draws vary across runs. These are synthetic checks with different noise settings.
+
 ## Phase 3 implemented and verified
 
 The dense path now has an optional shared projection, bounded client feedback, projected L2 clipping and sparse scatter. The Gaussian simulation adds independent client noise, optional noisy adaptive clipping, a hidden-count feasibility check and an illustrative ideal aggregate ledger. Aggregation remains plain. No new dependencies were required.
@@ -70,5 +127,5 @@ Tests cover invalid settings and unsupported modes, disjoint IID coverage, seede
 
 ## Planned and blocked
 
-1. Phase 4 adds a threshold aggregation oracle and investigates reviewed secure backends. Real confidentiality and formal DP remain blocked on protocol, transcript and finite-precision validation.
-2. Phases 5 and 6 cover benchmark data, non-IID partitions, multi-seed comparisons, a read-only dashboard, optional hardware trials and reporting.
+1. Increase training horizons and seed counts under a frozen evaluation plan, then calibrate modeled resource profiles on authorized physical edge devices.
+2. Real confidentiality and formal DP remain blocked on reviewed backend integration, transcript analysis and validated finite-precision accounting. In-memory recovery does not cover crashes.

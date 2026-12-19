@@ -1,0 +1,68 @@
+seed: 42
+dataset: femnist
+partition: writer
+model: cnn
+clients: 12
+cohort_size: 6
+rounds: 10
+train_size: 1200
+public_size: 400
+features: 784
+classes: 62
+local_epochs: 2
+batch_size: 32
+learning_rate: 0.08
+target_accuracy: 0.1
+aggregation: plain
+weighting: uniform
+privacy: none
+resources:
+  policy: fair
+  deadline_s: 4.0
+  required_memory_bytes: 67108864
+  reserve_j: 1.0
+  min_uploads: 5
+  min_recovery: 4
+  recovery_s: 0.1
+  control_bytes: 32
+  low:
+    down_bps: 6400000
+    up_bps: 3200000
+    memory_bytes: 134217728
+    energy_j: 14
+    train_s_per_epoch: 1.1
+    train_w: 1.5
+    radio_w: 0.5
+    availability: 0.8
+    early_dropout: 0.1
+    upload_dropout: 0.2
+    recovery_dropout: 0.25
+  medium:
+    down_bps: 25600000
+    up_bps: 12800000
+    memory_bytes: 268435456
+    energy_j: 18
+    train_s_per_epoch: 0.6
+    train_w: 2.0
+    radio_w: 0.8
+    availability: 0.9
+    early_dropout: 0.08
+    upload_dropout: 0.15
+    recovery_dropout: 0.2
+  high:
+    down_bps: 100000000
+    up_bps: 51200000
+    memory_bytes: 536870912
+    energy_j: 24
+    train_s_per_epoch: 0.25
+    train_w: 3.0
+    radio_w: 1.0
+    availability: 0.95
+    early_dropout: 0.05
+    upload_dropout: 0.1
+    recovery_dropout: 0.15
+compression:
+  k: 4992
+  gamma: 0.9
+  residual_bound: 1.0
+  clip_radius: 1.0
